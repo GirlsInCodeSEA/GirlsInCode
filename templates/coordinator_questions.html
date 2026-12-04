@@ -1,0 +1,30 @@
+{% extends 'coordinator_base.html' %}
+{% block title %}Questions{% endblock %}
+{% block content %}
+  <div class="coord-head"><div><p class="label c-pink">{{ config.COMPETITION_YEAR }} competition</p><h1>Questions</h1></div></div>
+  <div class="table-wrap" role="region" aria-label="Question statistics" tabindex="0">
+    <table class="data-table coord-table">
+      <thead><tr><th scope="col">id</th><th scope="col">title</th><th scope="col">tier</th><th scope="col" class="num">pts</th><th scope="col" class="num">people tried</th><th scope="col" class="num">solved by</th><th scope="col" class="num">attempts</th><th scope="col" class="num">success</th><th scope="col" class="num">ai?</th><th scope="col">first solve</th><th scope="col"><span class="visually-hidden">links</span></th></tr></thead>
+      <tbody>
+        {% for q in questions %}
+          <tr>
+            <td class="num"><span class="swatch {{ colours.get(q.level, 'c-pink') }}" style="background:var(--c);margin-right:8px"></span>{{ q.id }}</td>
+            <th scope="row">{{ q.title }}</th>
+            <td>{{ q.level }}</td>
+            <td class="num">{{ q.points }}</td>
+            <td class="num">{{ q.teams_tried }}</td>
+            <td class="num"><b>{{ q.solved_by }}</b></td>
+            <td class="num">{{ q.attempts }}</td>
+            <td class="num">{% if q.success is not none %}{{ q.success }}%{% else %}–{% endif %}</td>
+            <td class="num">{% if q.ai_flags %}<span class="tag tag-ai">{{ q.ai_flags }}</span>{% else %}·{% endif %}</td>
+            <td>{% if q.first %}<a class="text-link" href="{{ url_for('coordinator_team', team=q.first.team_name) }}">{{ q.first.team_name }}</a> <span class="mono subtle-note"><time data-local-time datetime="{{ q.first.solved_at }}">{{ (q.first.solved_at or '')[11:16] }}</time></span>{% else %}–{% endif %}</td>
+            <td class="num"><a class="text-link" href="{{ url_for('coordinator_submissions', question_id=q.id) }}">submissions</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="11">No questions loaded. Run <code>python3 scripts/seed_competition_2026.py</code>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="subtle-note" style="margin-top:12px">Answers are in the <a class="text-link" href="{{ url_for('coordinator_table', name='competition_answers_' ~ config.COMPETITION_YEAR) }}">answers table</a>.</p>
+{% endblock %}

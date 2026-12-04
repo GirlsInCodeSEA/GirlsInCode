@@ -1,0 +1,21 @@
+{% extends 'coordinator_base.html' %}
+{% block title %}{{ team.team if team else 'Participant' }}{% endblock %}
+{% block content %}
+  <p class="crumbs" style="margin-top:32px"><a href="{{ url_for('coordinator_accounts') }}">participants</a> <span class="sep">/</span> {{ team.team }}</p>
+  <div class="coord-head" style="padding-top:12px"><div><h1>{{ team.team }}</h1><p class="mono subtle-note" style="margin-top:8px">{{ team.email or 'no account' }}</p></div></div>
+  <dl class="coord-stats">
+    <div class="c-orange"><dt>points</dt><dd>{{ team.score }}</dd><span>{% if team.rank %}rank #{{ team.rank }}{% else %}unranked{% endif %}</span></div>
+    <div class="c-pink"><dt>solved</dt><dd>{{ team.solved }}<small>/{{ questions|length }}</small></dd><span>{{ team.wrong }} wrong attempts</span></div>
+    <div class="c-lavender"><dt>submissions</dt><dd>{{ team.attempts }}</dd><span>all attempts</span></div>
+    <div class="c-blue"><dt>flagged as AI</dt><dd>{{ team.ai_flags }}</dd><span>experimental classifier</span></div>
+  </dl>
+  <h2 class="coord-sub">By question</h2>
+  <div class="q-strip">
+    {% for q in questions %}{% set cell = team.cells.get(q.id) %}
+      <span class="q-chip {{ colours.get(q.level, 'c-pink') }}{% if cell and cell.solved %} is-solved{% elif cell %} is-tried{% endif %}" title="{{ q.title }}">{{ q.id }}</span>
+    {% endfor %}
+  </div>
+  <h2 class="coord-sub">Submissions</h2>
+  {% set items = submissions %}
+  {% include 'includes/coordinator_submission_list.html' %}
+{% endblock %}

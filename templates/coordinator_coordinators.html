@@ -1,0 +1,43 @@
+{% extends 'coordinator_base.html' %}
+{% block title %}Coordinators{% endblock %}
+{% block content %}
+  <div class="coord-head"><div><p class="label c-pink">access</p><h1>Coordinators</h1></div></div>
+  {% if not g.is_owner %}<p class="subtle-note" style="margin-bottom:16px">Only owners can approve or remove coordinators.</p>{% endif %}
+  {% set groups = [('pending', 'Waiting for approval'), ('approved', 'Approved'), ('rejected', 'Rejected or removed')] %}
+  {% for status, heading in groups %}
+    {% set people = coordinators|selectattr('status', 'equalto', status)|list %}
+    {% if people or status == 'pending' %}
+      <h2 class="coord-sub">{{ heading }} <span class="mono subtle-note">{{ people|length }}</span></h2>
+      {% if people %}
+        <div class="table-wrap" role="region" aria-label="{{ heading }}" tabindex="0">
+          <table class="data-table">
+            <thead><tr><th scope="col">name</th><th scope="col">email</th><th scope="col">requested</th><th scope="col">reviewed</th><th scope="col"><span class="visually-hidden">actions</span></th></tr></thead>
+            <tbody>
+              {% for person in people %}
+                <tr>
+                  <th scope="row">{{ person.name }}{% if person.owner %} <span class="tag">owner</span>{% endif %}</th>
+                  <td class="num">{{ person.email }}</td>
+                  <td class="num">{% if person.created_at %}<time data-local-time="datetime" datetime="{{ person.created_at }}">{{ person.created_at[:10] }}</time>{% else %}–{% endif %}</td>
+                  <td class="num">{% if person.reviewed_by %}{{ person.reviewed_by }}{% else %}–{% endif %}</td>
+                  <td><div class="coord-actions">
+                    {% if g.is_owner and not person.owner %}
+                      {% if status != 'approved' %}
+                        <form method="POST" action="{{ url_for('coordinator_review', account_id=person.id, action='approve') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-small" type="submit">approve</button></form>
+                      {% endif %}
+                      {% if status != 'rejected' %}
+                        <form method="POST" action="{{ url_for('coordinator_review', account_id=person.id, action='reject') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-outline button-small" type="submit">{% if status == 'approved' %}remove access{% else %}reject{% endif %}</button></form>
+                      {% endif %}
+                    {% endif %}
+                  </div></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="lede" style="margin-top:8px">No requests waiting.</p>
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  <p class="subtle-note" style="margin-top:24px">New coordinators request access at <span class="mono">{{ url_for('coordinator_signin', _external=True) }}</span>.</p>
+{% endblock %}

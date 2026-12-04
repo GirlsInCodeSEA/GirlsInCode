@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
-{% block title %}Competition sign-up — GIC 2026 December Coding Competition{% endblock %}
+{% block title %}Participant sign-up — GIC 2026 December Coding Competition{% endblock %}
 {% block content %}
   <section class="container auth-layout">
     <div class="auth-story">
       <p class="crumbs">sign in</p>
-      <h1>Competition<br><em>sign-up</em></h1>
-      <p class="lede">Sign up for the <strong>GIC 2026 December Coding Competition</strong> as an individual or a team. Already have a GIC account? Sign in to get started.</p>
+      <h1>Participant<br><em>sign-up</em></h1>
+      <p class="lede">Sign up to take part in the <strong>GIC 2026 December Coding Competition</strong>. Everyone competes individually. Already have an account? Sign in to get started.</p>
     </div>
     <div class="auth-panel">
       <div class="auth-switch" aria-label="Choose account form">
@@ -13,18 +13,18 @@
         <button type="button" data-auth-mode="login" aria-pressed="false" aria-controls="login-panel">sign in</button>
       </div>
       <div id="register-panel" data-auth-panel="register">
-        <h2>Create an account</h2>
+        <h2>Sign up as a participant</h2>
         <p>Create your participant account for the GIC 2026 December Coding Competition.</p>
         <form method="POST" class="auth-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="register">
-          <label for="register-name">name / team name</label>
-          <input id="register-name" type="text" name="name" autocomplete="nickname" placeholder="What should we call you?" required>
+          <label for="register-name">name</label>
+          <input id="register-name" type="text" name="name" autocomplete="nickname" placeholder="Your name, as shown on the scoreboard" required>
           <label for="register-email">email</label>
           <input id="register-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" required>
           <label for="register-password">password</label>
           <input id="register-password" type="password" name="password" autocomplete="new-password" placeholder="Choose a password" maxlength="4096" required>
-          <button class="button" type="submit">Create account</button>
+          <button class="button" type="submit">Sign up as a participant</button>
         </form>
         <p class="form-footnote">Already have an account? <button class="inline-button" type="button" data-auth-mode="login">Sign in</button></p>
       </div>
@@ -45,6 +45,10 @@
       <noscript>
         <style>[data-auth-panel][hidden]{display:block!important;margin-top:40px}.auth-switch{display:none}</style>
       </noscript>
+      <a class="role-switch" href="{{ url_for('coordinator_signin', mode='register') }}">
+        <span class="mono">organising the competition?</span>
+        <strong>Sign up as coordinator →</strong>
+      </a>
     </div>
   </section>
 {% endblock %}

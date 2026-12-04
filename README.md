@@ -300,7 +300,11 @@ Apply [`migrations/001_atomic_scoring.sql`](migrations/001_atomic_scoring.sql) i
 
 1. Run [`migrations/002_competition_2026.sql`](migrations/002_competition_2026.sql) in the Supabase SQL editor. It creates `competition_questions_2026`, `competition_answers_2026`, `competition_submissions_2026` (every attempt, with its code) and `competition_solves_2026` (first correct answer per team, which the scoreboard sums), plus the `record_competition_submission_2026` function and a `competition_scoreboard_2026` view. For a future competition, copy the migration with the new year and set `COMPETITION_YEAR` in `app.py`.
 2. Load the questions from the private folder: `python3 scripts/seed_competition_2026.py`.
-3. Set `ADMIN_EMAILS` to the organisers' account emails to unlock `/admin/submissions`.
+3. Run [`migrations/003_rename_competition_tables_2026.sql`](migrations/003_rename_competition_tables_2026.sql) if you created the tables before they were renamed to `_2026`.
+4. Run [`migrations/004_coordinators.sql`](migrations/004_coordinators.sql) to create coordinator accounts.
+5. Set `ADMIN_EMAILS` to the owner coordinators' emails.
+
+Coordinators sign in at `/coordinator/signin`, separately from competitors. Owner emails are approved automatically; anyone else who requests access waits until an owner approves them on the **coordinators** tab. The coordinator dashboard shows an overview, a scoreboard breakdown (points by tier and a team × question grid), per-question statistics, team accounts with each team's submissions and code, every submission with filters (including ones the experimental classifier flagged as AI), and a read-only view and CSV export of every table. Password hashes are never shown or exported.
 
 Signed-in users only see `/dashboard`: a countdown and timeline before the start, then the questions and live scoreboard. Competitors run code on their own machines, paste the output, and upload the `.py`/`.ipynb` file; the server compares output and never runs the code. The window defaults to 6 December 2026, 10:00–18:00 Malaysia time, and can be changed with `COMPETITION_START` / `COMPETITION_END`.
 

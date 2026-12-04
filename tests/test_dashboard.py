@@ -162,17 +162,9 @@ class DashboardTests(unittest.TestCase):
         self.login()
         self.assertEqual(self.client.get('/dashboard/Z9').status_code, 404)
 
-    def test_admin_page_is_limited_to_admins(self):
-        self.at(LIVE)
-        self.db.rows['competition_submissions_2026'] = [
-            {'id': 1, 'created_at': '2026-11-28T03:01:00+00:00', 'team_name': 'Team', 'email': 'team@example.com',
-             'question_id': 'B1', 'output': '5', 'code': 'print("secret code")', 'code_filename': 'a.py',
-             'classification': None, 'correct': True, 'points_awarded': 10}]
-        self.login()
-        self.assertEqual(self.client.get('/admin/submissions').status_code, 404)
-        self.login('admin@example.com', 'Organisers')
-        page = self.client.get('/admin/submissions').data
-        self.assertIn(b'print(&#34;secret code&#34;)', page)
+    def test_old_admin_page_points_to_coordinators(self):
+        response = self.client.get('/admin/submissions')
+        self.assertTrue(response.headers['Location'].endswith('/coordinator/submissions'))
 
 
 class CompetitionHelperTests(unittest.TestCase):

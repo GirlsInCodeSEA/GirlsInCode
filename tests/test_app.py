@@ -15,9 +15,14 @@ class Query:
         self.db, self.table_name = db, table
         self.filters = []
         self.payload = None
+        self.changes = None
         self.bounds = None
 
-    def select(self, *_):
+    def select(self, *_, **__):
+        return self
+
+    def update(self, payload):
+        self.changes = payload
         return self
 
     def eq(self, column, value):
@@ -44,10 +49,14 @@ class Query:
             return Mock(data=[self.payload])
         rows = [row for row in self.db.rows.get(self.table_name, [])
                 if all(row.get(k) == v for k, v in self.filters)]
+        if self.changes is not None:
+            for row in rows:
+                row.update(self.changes)
+            return Mock(data=rows)
         if self.bounds is not None:
             start, end = self.bounds
             rows = rows[start:end + 1]
-        return Mock(data=rows)
+        return Mock(data=rows, count=len(rows))
 
 
 class Database:

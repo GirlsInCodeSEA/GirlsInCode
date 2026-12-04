@@ -1,0 +1,25 @@
+{% if items %}
+  <div class="admin-list">
+    {% for row in items %}
+      <details class="admin-row">
+        <summary>
+          <span class="num">#{{ row.id }}</span>
+          <time class="num" data-local-time="datetime" datetime="{{ row.created_at }}">{{ row.created_at[5:16]|replace('T', ' ') }}</time>
+          <b>{{ row.team_name }}</b>
+          <span class="num">{{ row.question_id }}</span>
+          {% if row.correct %}<span class="tag">correct{% if row.points_awarded %} +{{ row.points_awarded }}{% endif %}</span>{% else %}<span class="tag tag-muted">incorrect</span>{% endif %}
+          {% if row.classification == 'ai' %}<span class="tag tag-ai">classifier: ai</span>{% elif row.classification and row.classification != 'Unavailable' %}<span class="mono admin-class">classifier: {{ row.classification }}</span>{% endif %}
+        </summary>
+        <div class="admin-detail">
+          <p class="mono">{{ row.email }} · {{ row.code_filename }}</p>
+          <h3>output</h3>
+          <pre>{{ row.output }}</pre>
+          {% if row.code is defined %}<h3>code</h3>
+          <pre class="admin-code">{{ row.code }}</pre>{% endif %}
+        </div>
+      </details>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="lede">No submissions{% if filters %} match this filter{% endif %}.</p>
+{% endif %}

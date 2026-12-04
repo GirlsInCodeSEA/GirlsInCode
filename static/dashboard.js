@@ -46,7 +46,9 @@
   document.querySelectorAll('[data-local-time]').forEach(el => {
     const date = new Date(el.getAttribute('datetime'));
     if (!Number.isNaN(date.getTime())) {
-      el.textContent = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      el.textContent = el.dataset.localTime === 'datetime'
+        ? date.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       el.title = date.toLocaleString();
     }
   });

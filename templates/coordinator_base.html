@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#231f20">
+    <meta name="robots" content="noindex">
+    <title>{% block title %}Coordinator dashboard{% endblock %} — Girls In Code</title>
+    <link rel="icon" href="{{ url_for('static', filename='gic-hero-logo.svg') }}" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="{{ url_for('static', filename='site.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
+  </head>
+  <body class="dash coord">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="dash-bar">
+      <div class="container dash-bar-inner">
+        <a class="brand" href="{{ url_for('coordinator_overview') }}" aria-label="Coordinator dashboard">
+          <img src="{{ url_for('static', filename='gic-logo-white.svg') }}" alt="Girls In Code" width="50" height="40">
+          <span>COORDINATOR<br>DASHBOARD</span>
+        </a>
+        <nav class="dash-bar-nav mono" aria-label="Account">
+          <span class="nav-user" title="{{ g.coordinator.email }}">{{ g.coordinator.name }}{% if g.is_owner %} · owner{% endif %}</span>
+          <a class="button button-small" href="{{ url_for('coordinator_signout') }}">sign out</a>
+        </nav>
+      </div>
+      {% set tabs = [('coordinator_overview', 'overview'), ('coordinator_scoreboard', 'scoreboard'), ('coordinator_questions', 'questions'), ('coordinator_accounts', 'participants'), ('coordinator_submissions', 'submissions'), ('coordinator_tables_index', 'tables'), ('coordinator_accounts_admin', 'coordinators')] %}
+      <nav class="container coord-tabs mono" aria-label="Coordinator sections">
+        {% for endpoint, label in tabs %}
+          {% set active = request.endpoint == endpoint or (endpoint == 'coordinator_tables_index' and request.endpoint in ['coordinator_table']) or (endpoint == 'coordinator_accounts' and request.endpoint == 'coordinator_team') %}
+          <a href="{{ url_for(endpoint) }}"{% if active %} aria-current="page"{% endif %}>{{ label }}{% if endpoint == 'coordinator_accounts_admin' and g.pending_count %} <b class="coord-badge">{{ g.pending_count }}</b>{% endif %}</a>
+        {% endfor %}
+      </nav>
+    </header>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <div class="flash-messages container" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>
+      {% endif %}
+    {% endwith %}
+    <main id="main" class="container coord-main">
+      {% if problem %}
+        <div class="notice" style="margin-top:32px"><span class="tag">DATABASE</span><div><strong>Some competition tables couldn’t be read.</strong><p>Run the migrations in the Supabase SQL editor (003, then 004), then reload. Details: {{ problem }}</p></div></div>
+      {% else %}
+        {% block content %}{% endblock %}
+      {% endif %}
+    </main>
+  </body>
+</html>

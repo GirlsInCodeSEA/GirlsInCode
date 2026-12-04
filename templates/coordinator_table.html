@@ -1,0 +1,29 @@
+{% extends 'coordinator_base.html' %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+  <p class="crumbs" style="margin-top:32px"><a href="{{ url_for('coordinator_tables_index') }}">tables</a> <span class="sep">/</span> {{ name }}</p>
+  <div class="coord-head" style="padding-top:12px"><div><h1 class="mono coord-table-title">{{ name }}</h1><p class="subtle-note" style="margin-top:8px">{{ total }} rows{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</p></div>
+    <a class="button button-outline button-small" href="{{ url_for('coordinator_table_csv', name=name) }}">download .csv</a></div>
+  {% if rows %}
+    <div class="table-wrap" role="region" aria-label="{{ name }}" tabindex="0">
+      <table class="data-table raw-table">
+        <thead><tr>{% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>{% for column in columns %}{% set value = row.get(column) %}
+              <td>{% if value is none %}<span class="null">null</span>{% elif value is sameas true or value is sameas false %}{{ value|lower }}{% else %}{% set text = value|string %}{% if text|length > 90 %}<details><summary>{{ text[:90] }}…</summary><pre>{{ text }}</pre></details>{% else %}{{ text }}{% endif %}{% endif %}</td>
+            {% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pages > 1 %}
+      <nav class="button-row" style="margin-top:20px" aria-label="Pages">
+        {% if page > 1 %}<a class="button button-outline button-small" href="{{ url_for('coordinator_table', name=name, page=page - 1) }}">← previous</a>{% endif %}
+        {% if page < pages %}<a class="button button-small" href="{{ url_for('coordinator_table', name=name, page=page + 1) }}">next →</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="lede">This table is empty.</p>
+  {% endif %}
+{% endblock %}

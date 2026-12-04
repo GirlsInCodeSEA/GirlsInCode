@@ -1,0 +1,24 @@
+{% extends 'coordinator_base.html' %}
+{% block title %}Submissions{% endblock %}
+{% block content %}
+  <div class="coord-head"><div><p class="label c-lavender">{{ config.COMPETITION_YEAR }} competition</p><h1>Submissions</h1></div>
+    <span class="tag tag-muted">{{ submissions|length }} shown</span></div>
+  <form class="admin-filter mono" method="GET">
+    <label>participant <input name="team_name" value="{{ filters.get('team_name', '') }}" placeholder="any"></label>
+    <label>question <input name="question_id" value="{{ filters.get('question_id', '') }}" placeholder="e.g. B1"></label>
+    <label>result
+      <select name="result">
+        <option value="">any</option>
+        <option value="correct"{% if result == 'correct' %} selected{% endif %}>correct</option>
+        <option value="incorrect"{% if result == 'incorrect' %} selected{% endif %}>incorrect</option>
+        <option value="ai"{% if result == 'ai' %} selected{% endif %}>flagged as AI</option>
+      </select>
+    </label>
+    <button class="button button-small" type="submit">filter</button>
+    {% if filters or result %}<a class="text-link" href="{{ url_for('coordinator_submissions') }}">clear</a>{% endif %}
+    <a class="text-link" style="margin-left:auto" href="{{ url_for('coordinator_table_csv', name='competition_submissions_' ~ config.COMPETITION_YEAR) }}">download all .csv</a>
+  </form>
+  <p class="subtle-note" style="margin:0 0 18px">Click a row to see the output and full code.</p>
+  {% set items = submissions %}
+  {% include 'includes/coordinator_submission_list.html' %}
+{% endblock %}

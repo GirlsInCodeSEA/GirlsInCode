@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Coordinator sign-in — Girls In Code{% endblock %}
+{% block content %}
+  <section class="container auth-layout">
+    <div class="auth-story">
+      <p class="crumbs">coordinators</p>
+      <h1>Coordinator<br><em>sign-in</em></h1>
+      <p class="lede">For GIC organisers only. New coordinator accounts need an owner’s approval before they can sign in.</p>
+    </div>
+    <div class="auth-panel">
+      <div class="auth-switch" aria-label="Choose account form">
+        <button type="button" data-auth-mode="login" aria-pressed="{{ 'true' if mode == 'login' else 'false' }}" aria-controls="login-panel">sign in as coordinator</button>
+        <button type="button" data-auth-mode="register" aria-pressed="{{ 'true' if mode == 'register' else 'false' }}" aria-controls="register-panel">sign up as coordinator</button>
+      </div>
+      <div id="login-panel" data-auth-panel="login"{% if mode != 'login' %} hidden{% endif %}>
+        <h2>Sign in as coordinator</h2>
+        <p>Sign in to the coordinator dashboard.</p>
+        <form method="POST" class="auth-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="login">
+          <label for="login-email">email</label>
+          <input id="login-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" required>
+          <label for="login-password">password</label>
+          <input id="login-password" type="password" name="password" autocomplete="current-password" placeholder="Your password" maxlength="4096" required>
+          <button class="button" type="submit">Sign in as coordinator</button>
+        </form>
+        <p class="form-footnote">No coordinator account? <button class="inline-button" type="button" data-auth-mode="register">Sign up as coordinator</button></p>
+      </div>
+      <div id="register-panel" data-auth-panel="register"{% if mode != 'register' %} hidden{% endif %}>
+        <h2>Sign up as coordinator</h2>
+        <p>An owner will review your request. You can sign in once it’s approved.</p>
+        <form method="POST" class="auth-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="register">
+          <label for="register-name">name</label>
+          <input id="register-name" type="text" name="name" autocomplete="name" placeholder="Your name" maxlength="120" required>
+          <label for="register-email">email</label>
+          <input id="register-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" required>
+          <label for="register-password">password</label>
+          <input id="register-password" type="password" name="password" autocomplete="new-password" placeholder="Choose a password" maxlength="4096" required>
+          <button class="button" type="submit">Sign up as coordinator</button>
+        </form>
+        <p class="form-footnote">Already approved? <button class="inline-button" type="button" data-auth-mode="login">Sign in as coordinator</button></p>
+      </div>
+      <noscript>
+        <style>[data-auth-panel][hidden]{display:block!important;margin-top:40px}.auth-switch{display:none}</style>
+      </noscript>
+      <a class="role-switch" href="{{ url_for('signIn') }}">
+        <span class="mono">taking part in the competition?</span>
+        <strong>Sign up as a participant →</strong>
+      </a>
+    </div>
+  </section>
+{% endblock %}

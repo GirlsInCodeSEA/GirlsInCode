@@ -27,7 +27,6 @@
           <span class="dash-clock" data-clock hidden></span>
         </div>
         <nav class="dash-bar-nav mono" aria-label="Account">
-          {% if is_admin %}<a href="{{ url_for('admin_submissions') }}">submissions</a>{% endif %}
           <span class="nav-user" title="{{ session['user_name'] }}">{{ session['user_name'] }}</span>
           <a class="button button-small" href="{{ url_for('logout') }}">sign out</a>
         </nav>

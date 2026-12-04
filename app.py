@@ -7,9 +7,12 @@ import signal
 import subprocess
 import sys
 import tempfile
+import csv
+import io
 from datetime import timedelta
+from functools import wraps
 
-from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from dotenv import load_dotenv
 from passlib.hash import argon2
 from postgrest.exceptions import APIError
@@ -41,7 +44,8 @@ app.config.update(
     # Competition day, Malaysia time (UTC+8). Override with env vars to rehearse locally.
     COMPETITION_START=competition.parse_time(os.getenv('COMPETITION_START', '2026-12-06T10:00:00+08:00')),
     COMPETITION_END=competition.parse_time(os.getenv('COMPETITION_END', '2026-12-06T18:00:00+08:00')),
-    # Comma-separated emails that can open /admin/submissions.
+    # Owner coordinators (comma-separated emails): approved automatically, and the only ones who
+    # can approve or reject other coordinator accounts.
     ADMIN_EMAILS={e.strip().lower() for e in os.getenv('ADMIN_EMAILS', '').split(',') if e.strip()},
     # Signed-in users only see the competition dashboard, not the public site.
     DASHBOARD_LOCKDOWN=True,
@@ -85,7 +89,7 @@ def validate_request():
 
 
 # Pages a signed-in competitor can still reach; everything else goes to the dashboard.
-DASHBOARD_ENDPOINTS = {'dashboard', 'dashboard_question', 'admin_submissions', 'logout', 'static'}
+DASHBOARD_ENDPOINTS = {'dashboard', 'dashboard_question', 'coordinator_signin', 'logout', 'static'}
 
 
 @app.before_request
@@ -528,11 +532,6 @@ def scoreboard_rows():
                                       ('team_name', 'question_id')))
 
 
-@app.context_processor
-def admin_flag():
-    return {'is_admin': session.get('user_email') in app.config['ADMIN_EMAILS']}
-
-
 def require_competitor():
     if not session.get('user_email') or not session.get('user_name'):
         flash('Please sign in first.')
@@ -656,15 +655,393 @@ def dashboard_question(question_id):
                            next_question=order[index + 1] if 0 <= index < len(order) - 1 else None)
 
 
+# ---------- coordinators ----------
+LEVEL_ORDER = ('Beginner', 'Intermediate', 'Advanced', 'Bonus (ML)')
+# Tables a coordinator can browse: name -> (sort column, columns never shown or exported).
+COORDINATOR_TABLES = {
+    'users': ('id', {'password_hash'}),
+    'coordinators': ('id', {'password_hash'}),
+    'competition_questions_{year}': ('position', set()),
+    'competition_answers_{year}': ('question_id', set()),
+    'competition_submissions_{year}': ('id', set()),
+    'competition_solves_{year}': ('solved_at', set()),
+    'questions': ('id', set()),
+    'answers': ('id', set()),
+    'scores': ('team_name', set()),
+    'submissions_lock': ('team_name', set()),
+}
+TABLE_PAGE_SIZE = 100
+
+
+def coordinator_tables():
+    year = app.config['COMPETITION_YEAR']
+    return {name.format(year=year): spec for name, spec in COORDINATOR_TABLES.items()}
+
+
+def is_owner(email):
+    return bool(email) and email.lower() in app.config['ADMIN_EMAILS']
+
+
+def coordinator_required(view):
+    """Approved coordinators only. Status is re-checked on every request, so revoking works at once."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        email = session.get('coordinator_email')
+        rows = (database().table('coordinators').select('id,email,name,status')
+                .eq('email', email).execute().data) if email else []
+        if not rows or rows[0]['status'] != 'approved':
+            session.pop('coordinator_email', None)
+            flash('Please sign in with an approved coordinator account.')
+            return redirect(url_for('coordinator_signin'))
+        g.coordinator = rows[0]
+        g.is_owner = is_owner(email)
+        g.pending_count = (len(database().table('coordinators').select('id').eq('status', 'pending')
+                               .execute().data or []) if g.is_owner else 0)
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def competition_data(with_code=False):
+    """Everything the coordinator views need, loaded once per request (the competition is small)."""
+    year = app.config['COMPETITION_YEAR']
+    columns = '*' if with_code else ('id,created_at,team_name,email,question_id,output,code_filename,'
+                                     'classification,correct,points_awarded')
+    return {
+        'questions': fetch_all(ctable('questions'), 'id,level,theme,title,points,position', ('position',),
+                               competition=year),
+        'solves': fetch_all(ctable('solves'), 'team_name,question_id,points,solved_at,submission_id',
+                            ('team_name', 'question_id')),
+        'submissions': fetch_all(ctable('submissions'), columns, ('id',)),
+        'users': fetch_all('users', 'id,name,email,points', ('id',)),
+    }
+
+
+def is_ai(row):
+    return str(row.get('classification') or '').lower() == 'ai'
+
+
+def team_breakdown(data):
+    """One row per team account, including teams with no points yet, in scoreboard order."""
+    level_of = {q['id']: q['level'] for q in data['questions']}
+    ranked = {row['team']: row for row in competition.rank(data['solves'])}
+    teams = {}
+    for user in data['users']:
+        teams[user['name']] = {'team': user['name'], 'email': user['email'], 'user_id': user['id'],
+                               'legacy_points': user.get('points') or 0}
+    for name in ranked:
+        teams.setdefault(name, {'team': name, 'email': None, 'user_id': None, 'legacy_points': 0})
+    for name, team in teams.items():
+        rank_row = ranked.get(name, {})
+        team.update(rank=rank_row.get('rank'), score=rank_row.get('score', 0), solved=rank_row.get('solved', 0),
+                    last_solve=rank_row.get('last_solve') or '', levels={level: 0 for level in LEVEL_ORDER},
+                    attempts=0, wrong=0, ai_flags=0, cells={})
+    for solve in data['solves']:
+        team = teams[solve['team_name']]
+        level = level_of.get(solve['question_id'])
+        if level in team['levels']:
+            team['levels'][level] += solve.get('points') or 0
+        team['cells'][solve['question_id']] = {'solved': True, 'wrong': 0}
+    for row in data['submissions']:
+        team = teams.setdefault(row['team_name'], {'team': row['team_name'], 'email': row.get('email'),
+                                                   'user_id': None, 'legacy_points': 0, 'rank': None,
+                                                   'score': 0, 'solved': 0, 'last_solve': '',
+                                                   'levels': {level: 0 for level in LEVEL_ORDER},
+                                                   'attempts': 0, 'wrong': 0, 'ai_flags': 0, 'cells': {}})
+        team['attempts'] += 1
+        team['ai_flags'] += is_ai(row)
+        team['last_activity'] = max(team.get('last_activity') or '', str(row.get('created_at') or ''))
+        if not row.get('correct'):
+            team['wrong'] += 1
+            cell = team['cells'].setdefault(row['question_id'], {'solved': False, 'wrong': 0})
+            cell['wrong'] += 1
+    return sorted(teams.values(), key=lambda t: (t['rank'] is None, t['rank'] or 0, t['team'].lower()))
+
+
+def question_breakdown(data):
+    stats = []
+    for item in data['questions']:
+        attempts = [row for row in data['submissions'] if row['question_id'] == item['id']]
+        solves = sorted((row for row in data['solves'] if row['question_id'] == item['id']),
+                        key=lambda row: str(row.get('solved_at') or ''))
+        correct = sum(1 for row in attempts if row.get('correct'))
+        stats.append(dict(item, attempts=len(attempts), correct=correct, solved_by=len(solves),
+                          teams_tried=len({row['team_name'] for row in attempts}),
+                          success=round(100 * correct / len(attempts)) if attempts else None,
+                          first=solves[0] if solves else None,
+                          ai_flags=sum(1 for row in attempts if is_ai(row))))
+    return stats
+
+
+def render_coordinator(template, **context):
+    return render_template(template, state=competition_state(), levels=LEVEL_ORDER,
+                           colours=competition.LEVEL_COLOURS, **context)
+
+
+def coordinator_data_or_notice(loader):
+    try:
+        return loader(), None
+    except (HTTPError, APIError) as problem:
+        app.logger.warning('Coordinator data unavailable', exc_info=True)
+        return None, getattr(problem, 'message', None) or str(problem)
+
+
+@app.route('/coordinator/signin', methods=['GET', 'POST'])
+def coordinator_signin():
+    if request.method == 'POST':
+        action = request.form.get('action')
+        name = request.form.get('name', '').strip()
+        email = request.form.get('email', '').strip().lower()
+        password = request.form.get('password', '')
+        if action not in ('login', 'register') or '@' not in email or not password or len(password) > 4096:
+            flash('Please enter a valid email and password.')
+            return redirect(url_for('coordinator_signin'))
+        try:
+            existing = database().table('coordinators').select('*').eq('email', email).execute().data
+        except APIError as exc:
+            if exc.code not in ('PGRST205', '42P01'):
+                raise
+            app.logger.error('coordinators table missing: run migrations/004_coordinators.sql')
+            flash('Coordinator accounts aren’t set up yet. Run migrations/004_coordinators.sql in Supabase, then try again.')
+            return redirect(url_for('coordinator_signin'))
+        if action == 'register':
+            if existing:
+                flash('This email already has a coordinator account. Please sign in.')
+                return redirect(url_for('coordinator_signin'))
+            if not name:
+                flash('Please enter your name.')
+                return redirect(url_for('coordinator_signin'))
+            owner = is_owner(email)
+            try:
+                database().table('coordinators').insert({
+                    'email': email, 'name': name[:120], 'password_hash': argon2.hash(password),
+                    'status': 'approved' if owner else 'pending',
+                    'reviewed_by': 'owner email' if owner else None,
+                }).execute()
+            except APIError as exc:
+                if exc.code != '23505':
+                    raise
+                flash('This email already has a coordinator account. Please sign in.')
+                return redirect(url_for('coordinator_signin'))
+            if not owner:
+                flash('Request sent. An owner needs to approve your account before you can sign in.')
+                return redirect(url_for('coordinator_signin'))
+        else:
+            account = existing[0] if existing else None
+            try:
+                verified = bool(account and argon2.verify(password, account['password_hash']))
+            except (ValueError, TypeError, KeyError):
+                verified = False
+            if not verified:
+                flash('Incorrect email or password.')
+                return redirect(url_for('coordinator_signin'))
+            if account['status'] == 'pending':
+                flash('Your account is waiting for an owner to approve it.')
+                return redirect(url_for('coordinator_signin'))
+            if account['status'] != 'approved':
+                flash('This coordinator account has not been approved.')
+                return redirect(url_for('coordinator_signin'))
+        session.clear()
+        session['coordinator_email'] = email
+        return redirect(url_for('coordinator_overview'))
+    if session.get('coordinator_email'):
+        return redirect(url_for('coordinator_overview'))
+    return render_template('coordinator_signin.html', mode='register' if request.args.get('mode') == 'register' else 'login')
+
+
+@app.route('/coordinator/signout')
+def coordinator_signout():
+    session.clear()
+    flash('Signed out.')
+    return redirect(url_for('coordinator_signin'))
+
+
+@app.route('/coordinator')
+@coordinator_required
+def coordinator_overview():
+    data, problem = coordinator_data_or_notice(competition_data)
+    if problem:
+        return render_coordinator('coordinator_overview.html', problem=problem)
+    teams = team_breakdown(data)
+    subs = data['submissions']
+    correct = sum(1 for row in subs if row.get('correct'))
+    stats = {
+        'teams': len(data['users']),
+        'active': sum(1 for t in teams if t['attempts']),
+        'submissions': len(subs),
+        'accuracy': round(100 * correct / len(subs)) if subs else None,
+        'points': sum(row.get('points') or 0 for row in data['solves']),
+        'solves': len(data['solves']),
+        'ai_flags': sum(1 for row in subs if is_ai(row)),
+        'questions': len(data['questions']),
+    }
+    return render_coordinator('coordinator_overview.html', stats=stats, top=[t for t in teams if t['rank']][:5],
+                              recent=list(reversed(subs[-8:])))
+
+
+@app.route('/coordinator/scoreboard')
+@coordinator_required
+def coordinator_scoreboard():
+    data, problem = coordinator_data_or_notice(competition_data)
+    if problem:
+        return render_coordinator('coordinator_scoreboard.html', problem=problem)
+    try:
+        legacy_rows = fetch_all('scores', '*', ('team_name',))
+    except (HTTPError, APIError):
+        legacy_rows = []
+    legacy = {}
+    for row in legacy_rows:
+        key = (row.get('competition') or 'unknown', row.get('team_name') or '?')
+        legacy[key] = legacy.get(key, 0) + (row.get('score') or 0)
+    legacy_board = [{'competition': c, 'team': t, 'score': s}
+                    for (c, t), s in sorted(legacy.items(), key=lambda kv: (kv[0][0], -kv[1]))]
+    return render_coordinator('coordinator_scoreboard.html', teams=team_breakdown(data),
+                              questions=data['questions'], legacy=legacy_board)
+
+
+@app.route('/coordinator/questions')
+@coordinator_required
+def coordinator_questions():
+    data, problem = coordinator_data_or_notice(competition_data)
+    if problem:
+        return render_coordinator('coordinator_questions.html', problem=problem)
+    return render_coordinator('coordinator_questions.html', questions=question_breakdown(data))
+
+
+@app.route('/coordinator/accounts')
+@coordinator_required
+def coordinator_accounts():
+    data, problem = coordinator_data_or_notice(competition_data)
+    if problem:
+        return render_coordinator('coordinator_accounts.html', problem=problem)
+    teams = sorted(team_breakdown(data), key=lambda t: (t['user_id'] is None, t['user_id'] or 0))
+    return render_coordinator('coordinator_accounts.html', teams=teams)
+
+
+@app.route('/coordinator/participants/<path:team>')
+@coordinator_required
+def coordinator_team(team):
+    data, problem = coordinator_data_or_notice(lambda: competition_data(with_code=True))
+    if problem:
+        return render_coordinator('coordinator_team.html', problem=problem, team=None)
+    found = next((t for t in team_breakdown(data) if t['team'] == team), None)
+    if found is None:
+        abort(404)
+    submissions = [row for row in reversed(data['submissions']) if row['team_name'] == team]
+    return render_coordinator('coordinator_team.html', team=found, questions=data['questions'],
+                              submissions=submissions)
+
+
+@app.route('/coordinator/submissions')
+@coordinator_required
+def coordinator_submissions():
+    filters = {key: request.args[key].strip() for key in ('team_name', 'question_id')
+               if request.args.get(key, '').strip()}
+    result = request.args.get('result', '')
+    try:
+        rows = fetch_all(ctable('submissions'), '*', ('id',), **filters)
+    except (HTTPError, APIError) as exc:
+        return render_coordinator('coordinator_submissions.html', problem=str(exc), filters=filters)
+    if result in ('correct', 'incorrect'):
+        rows = [row for row in rows if bool(row.get('correct')) == (result == 'correct')]
+    elif result == 'ai':
+        rows = [row for row in rows if is_ai(row)]
+    rows.reverse()
+    return render_coordinator('coordinator_submissions.html', submissions=rows, filters=filters, result=result)
+
+
 @app.route('/admin/submissions')
 def admin_submissions():
-    if session.get('user_email') not in app.config['ADMIN_EMAILS']:
+    return redirect(url_for('coordinator_submissions'))
+
+
+def table_rows(name):
+    sort, hidden = coordinator_tables()[name]
+    rows = fetch_all(name, '*', (sort,))
+    columns = []
+    for row in rows:
+        for column in row:
+            if column not in hidden and column not in columns:
+                columns.append(column)
+    return columns, rows
+
+
+@app.route('/coordinator/tables')
+@coordinator_required
+def coordinator_tables_index():
+    tables = []
+    for name in coordinator_tables():
+        try:
+            count = database().table(name).select('*', count='exact').limit(1).execute().count
+        except (HTTPError, APIError):
+            count = None
+        tables.append({'name': name, 'count': count})
+    return render_coordinator('coordinator_tables.html', tables=tables)
+
+
+@app.route('/coordinator/tables/<name>')
+@coordinator_required
+def coordinator_table(name):
+    if name not in coordinator_tables():
         abort(404)
-    filters = {key: request.args[key] for key in ('team_name', 'question_id') if request.args.get(key)}
-    rows = fetch_all(ctable('submissions'), '*', ('id',), **filters)
-    rows.reverse()
-    return render_template('admin_submissions.html', submissions=rows, board=scoreboard_rows(),
-                           filters=filters, state=competition_state())
+    try:
+        columns, rows = table_rows(name)
+    except (HTTPError, APIError) as exc:
+        return render_coordinator('coordinator_table.html', name=name, problem=str(exc))
+    page = max(1, request.args.get('page', 1, type=int))
+    pages = max(1, -(-len(rows) // TABLE_PAGE_SIZE))
+    page = min(page, pages)
+    shown = rows[(page - 1) * TABLE_PAGE_SIZE:page * TABLE_PAGE_SIZE]
+    return render_coordinator('coordinator_table.html', name=name, columns=columns, rows=shown,
+                              total=len(rows), page=page, pages=pages)
+
+
+@app.route('/coordinator/tables/<name>.csv')
+@coordinator_required
+def coordinator_table_csv(name):
+    if name not in coordinator_tables():
+        abort(404)
+    columns, rows = table_rows(name)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(columns)
+    for row in rows:
+        # A leading =, +, - or @ would run as a formula in Excel or Sheets; prefix it so it stays text.
+        writer.writerow(["'" + v if isinstance(v, str) and v[:1] in ('=', '+', '-', '@') else ('' if v is None else v)
+                         for v in (row.get(column) for column in columns)])
+    return Response(buffer.getvalue(), mimetype='text/csv',
+                    headers={'Content-Disposition': f'attachment; filename="{name}.csv"'})
+
+
+@app.route('/coordinator/coordinators')
+@coordinator_required
+def coordinator_accounts_admin():
+    rows = fetch_all('coordinators', 'id,created_at,email,name,status,reviewed_by,reviewed_at', ('id',))
+    for row in rows:
+        row['owner'] = is_owner(row['email'])
+    return render_coordinator('coordinator_coordinators.html', coordinators=rows)
+
+
+@app.route('/coordinator/coordinators/<int:account_id>/<action>', methods=['POST'])
+@coordinator_required
+def coordinator_review(account_id, action):
+    if not g.is_owner:
+        abort(403)
+    if action not in ('approve', 'reject'):
+        abort(404)
+    rows = database().table('coordinators').select('id,email,name,status').eq('id', account_id).execute().data
+    if not rows:
+        abort(404)
+    target = rows[0]
+    if is_owner(target['email']):
+        flash('Owner accounts are managed through ADMIN_EMAILS and cannot be changed here.')
+    else:
+        database().table('coordinators').update({
+            'status': 'approved' if action == 'approve' else 'rejected',
+            'reviewed_by': g.coordinator['email'], 'reviewed_at': competition.now().isoformat(),
+        }).eq('id', account_id).execute()
+        verb = 'approved' if action == 'approve' else ('removed' if target['status'] == 'approved' else 'rejected')
+        flash(f'{target["name"]} ({target["email"]}) {verb}.')
+    return redirect(url_for('coordinator_accounts_admin'))
 
 
 @app.route('/signIn', methods=['GET', 'POST'])
@@ -693,10 +1070,10 @@ def signIn():
                 flash('This email already has an account. Please sign in.')
                 return redirect(url_for('signIn'))
             if not name:
-                flash('Please enter a name / team name.')
+                flash('Please enter your name.')
                 return redirect(url_for('signIn'))
             if database().table('users').select('name').eq('name', name).execute().data:
-                flash('This name / team name is already in use.')
+                flash('This name is already in use. Try adding your surname or initial.')
                 return redirect(url_for('signIn'))
             try:
                 database().table('users').insert({
@@ -705,7 +1082,7 @@ def signIn():
             except APIError as exc:
                 if exc.code != '23505':
                     raise
-                flash('This email or team name is already in use.')
+                flash('This email or name is already in use.')
                 return redirect(url_for('signIn'))
         session.clear()
         session['user_email'], session['user_name'] = email, name

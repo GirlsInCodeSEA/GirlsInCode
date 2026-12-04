@@ -33,7 +33,7 @@
         <p class="label c-lime">submit</p>
         <h2>Your answer</h2>
         {% if solved %}
-          <div class="solved-note"><span aria-hidden="true">✓</span> Solved. {{ question.points }} points added to your team.</div>
+          <div class="solved-note"><span aria-hidden="true">✓</span> Solved. {{ question.points }} points added to your score.</div>
         {% elif state.phase != 'live' %}
           <div class="solved-note">Submissions are closed.</div>
         {% else %}
