@@ -43,7 +43,7 @@ app.config.update(
     COMPETITION_YEAR='2026',
     # Competition day, Malaysia time (UTC+8). Override with env vars to rehearse locally.
     COMPETITION_START=competition.parse_time(os.getenv('COMPETITION_START', '2026-12-06T10:00:00+08:00')),
-    COMPETITION_END=competition.parse_time(os.getenv('COMPETITION_END', '2026-12-06T18:00:00+08:00')),
+    COMPETITION_END=competition.parse_time(os.getenv('COMPETITION_END', '2026-12-06T15:45:00+08:00')),
     # Owner coordinators (comma-separated emails): approved automatically, and the only ones who
     # can approve or reject other coordinator accounts.
     ADMIN_EMAILS={e.strip().lower() for e in os.getenv('ADMIN_EMAILS', '').split(',') if e.strip()},
@@ -589,6 +589,9 @@ def dashboard_question(question_id):
     state = competition_state()
     if state['phase'] == 'before':
         flash('Questions unlock when the competition starts.')
+        return redirect(url_for('dashboard'))
+    if state['phase'] == 'ended':
+        flash('The competition has finished, so the questions are now closed.')
         return redirect(url_for('dashboard'))
     rows = (database().table(ctable('questions'))
             .select('id,level,theme,title,points,statement,question_input,position')

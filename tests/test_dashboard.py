@@ -157,6 +157,15 @@ class DashboardTests(unittest.TestCase):
         self.submit()
         self.db.rpc.assert_not_called()
 
+    def test_questions_close_with_congratulations_at_the_end(self):
+        self.at(datetime(2026, 12, 6, 7, 46, tzinfo=timezone.utc))   # 15:46 in Malaysia
+        self.login()
+        page = self.client.get('/dashboard').data
+        self.assertIn(b'Congratulations', page)
+        self.assertNotIn(b'/dashboard/B1', page)
+        response = self.client.get('/dashboard/B1')
+        self.assertTrue(response.headers['Location'].endswith('/dashboard'))
+
     def test_unknown_question_is_404(self):
         self.at(LIVE)
         self.login()

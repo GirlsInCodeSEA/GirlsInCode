@@ -432,6 +432,9 @@ pre code { font: inherit; }
 .auth-form input:focus { outline: 2px solid var(--blue); outline-offset: 1px; background: #fff; }
 .auth-form input::placeholder { color: #a39d9e; }
 .auth-form .button { margin-top: 6px; }
+.dash-finished { margin: 18px 0 8px; padding: 20px 22px; max-width: 720px; border: 2px solid var(--lime); border-radius: 8px; background: rgba(255,255,255,.04); }
+.dash-finished-title { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(24px, 4vw, 34px); margin: 0 0 8px; color: var(--lime); }
+.dash-finished p:last-child { margin: 0; }
 .role-switch { display: flex; flex-direction: column; gap: 4px; margin-top: 26px; padding: 16px 18px; border: 1.5px dashed var(--line); border-radius: 6px; transition: border-color .15s, background .15s; }
 .role-switch span { font-size: 12px; color: var(--muted); }
 .role-switch strong { font-size: 15px; }

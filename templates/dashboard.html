@@ -5,6 +5,12 @@
       <p class="label c-lime">code for a changing climate</p>
       <h1 class="dash-title">{% if state.phase == 'before' %}Starts in{% elif state.phase == 'live' %}Time left{% else %}That’s time{% endif %}</h1>
 
+      {% if state.phase == 'ended' %}
+        <div class="dash-finished">
+          <p class="dash-finished-title">Congratulations! 🎉</p>
+          <p>The GIC 2026 December Coding Competition has finished. Thank you for taking part, and well done on everything you solved today. Questions and submissions are now closed. Results will be announced soon.</p>
+        </div>
+      {% endif %}
       {% if state.phase != 'ended' %}
         <div class="countdown" data-countdown aria-live="off">
           <div><b data-unit="d">--</b><span>days</span></div>
@@ -62,7 +68,7 @@
   <section class="section dash-section" id="questions" aria-labelledby="questions-heading">
     <div class="container">
       <div class="section-head">
-        <div><p class="label c-pink">questions</p><h2 id="questions-heading">{% if state.phase == 'before' %}Locked until {{ state.start_time }}{% else %}The questions{% endif %}</h2></div>
+        <div><p class="label c-pink">questions</p><h2 id="questions-heading">{% if state.phase == 'before' %}Locked until {{ state.start_time }}{% elif state.phase == 'ended' %}Questions closed{% else %}The questions{% endif %}</h2></div>
       </div>
       {% if unavailable %}
         <div class="notice"><span class="tag">OFFLINE</span><div><strong>The competition data couldn’t be loaded.</strong><p>Refresh in a moment. Your progress is saved.</p></div></div>
@@ -82,6 +88,12 @@
                   <span class="q-id">{{ item.id }}</span>
                   <span class="q-title"><span class="lock" aria-hidden="true"></span><span class="visually-hidden">Locked</span></span>
                   <span class="q-pts">{{ item.points }} pts</span>
+                </div>
+              {% elif state.phase == 'ended' %}
+                <div class="q-tile is-locked{% if item.id in solved %} is-solved{% endif %}">
+                  <span class="q-id">{{ item.id }}</span>
+                  <span class="q-title">{{ item.title }}</span>
+                  <span class="q-pts">{% if item.id in solved %}✓ solved{% else %}closed{% endif %}</span>
                 </div>
               {% else %}
                 <a class="q-tile{% if item.id in solved %} is-solved{% endif %}" href="{{ url_for('dashboard_question', question_id=item.id) }}">
